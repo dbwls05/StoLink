@@ -43,9 +43,10 @@ const BASE_URL = `${KMAS_ORIGIN}/openapi/search/${type[1]}`;
 
 // 성인 작품 거르기
 // - 등급 값: 전체연령 / 12세 이상 / 15세 이상 / 18세 이상 / 확인필요 ...
-// - 18세 이상·성인 작품과, 등급을 알 수 없는 '확인필요' 작품은 뺌
-// - 같은 작품(제목+글작가)의 한 건이라도 걸리면 그 작품 전체를 뺌
-const ADULT_GRADE = /18|19|성인|청소년|확인필요/;
+// - 18세 이상·성인: 같은 작품(제목+글작가)의 한 건이라도 있으면 그 작품 전체를 뺌
+// - 확인필요: 단행본 기록에 흔해서, 그 작품에 확인된 등급이 하나도 없을 때만 뺌
+const ADULT_GRADE = /18|19|성인|청소년/;
+const UNKNOWN_GRADE = /확인필요/;
 const workKey = (item) =>
   String(item.prdctNm || item.title || "")
     .replace(/\s*\d+\s*$/, "") // "미생 1" → "미생"
@@ -55,7 +56,10 @@ function removeAdult(items) {
   const adult = new Set(
     items.filter((item) => ADULT_GRADE.test(item.ageGradCdNm || "")).map(workKey),
   );
-  return items.filter((item) => !adult.has(workKey(item)));
+  const checked = new Set(
+    items.filter((item) => !UNKNOWN_GRADE.test(item.ageGradCdNm || "")).map(workKey),
+  );
+  return items.filter((item) => !adult.has(workKey(item)) && checked.has(workKey(item)));
 }
 
 // 한 가지 조건으로 검색 → itemList 배열 (성인 작품 제외)
