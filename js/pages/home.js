@@ -3,6 +3,8 @@ import {
   getWatchProviders,
   getMoviesByProvider,
   getTvByProvider,
+  discoverKoreanMovie,
+  discoverTv,
 } from "../api/tmdb.js";
 
 const GENRE_MAP = {
@@ -95,6 +97,36 @@ async function loadPopular() {
 }
 
 loadPopular();
+
+// 첫 화면 배경 : 한국 영화·드라마 포스터를 여러 줄로 흘려 보냄
+const HERO_ROWS = 5;
+const HERO_PER_ROW = 18; // 넓은 화면도 한 줄이 끊기지 않을 만큼
+
+async function loadHeroPosters() {
+  const [movies, dramas] = await Promise.all([
+    discoverKoreanMovie(),
+    discoverTv("18"),
+  ]);
+  const posters = [...(movies || []), ...(dramas || [])]
+    .filter((item) => item.poster_path)
+    .map((item) => `https://image.tmdb.org/t/p/w185${item.poster_path}`);
+  if (posters.length === 0) return; // 못 불러오면 남색 배경 그대로
+
+  const step = Math.ceil(posters.length / HERO_ROWS);
+  document.getElementById("hero-bg").innerHTML = Array.from(
+    { length: HERO_ROWS },
+    (_, row) => {
+      const images = Array.from(
+        { length: HERO_PER_ROW },
+        (_, i) => `<img src="${posters[(row * step + i) % posters.length]}" alt="" />`,
+      ).join("");
+      // 같은 목록을 두 번 이어 붙여야 끊김 없이 반복됨
+      return `<div class="hero-row">${images}${images}</div>`;
+    },
+  ).join("");
+}
+
+loadHeroPosters();
 
 const PROVIDER = {
   넷플릭스: 8,

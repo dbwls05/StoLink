@@ -35,6 +35,64 @@ button {
   text-align: center;
   position: relative;
   padding-bottom: 60px;
+  overflow: hidden;
+  isolation: isolate; /* 배경(z-index: -1)이 첫 화면 밖으로 숨지 않게 */
+}
+
+/* 첫 화면 배경 : 비스듬히 흐르는 포스터 */
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  transform: rotate(-8deg) scale(1.25);
+}
+
+.hero-row {
+  flex: none;
+  display: flex;
+  width: max-content;
+  animation: hero-slide 90s linear infinite;
+}
+
+.hero-row:nth-child(even) {
+  animation-direction: reverse;
+}
+
+.hero-row img {
+  width: 150px;
+  height: 225px;
+  margin-right: 14px; /* gap 대신 margin : 절반(-50%) 이동이 딱 맞음 */
+  border-radius: var(--radius-md);
+  object-fit: cover;
+}
+
+/* 글씨가 잘 보이도록 어둡게 덮기 (가운데를 더 진하게) */
+.hero-bg::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--canvas) 92%, transparent) 20%,
+    color-mix(in srgb, var(--canvas) 68%, transparent) 70%
+  );
+}
+
+@keyframes hero-slide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* 움직임 줄이기를 켠 사용자에게는 멈춘 배경 */
+@media (prefers-reduced-motion: reduce) {
+  .hero-row {
+    animation: none;
+  }
 }
 
 .hero h1 {
