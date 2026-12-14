@@ -153,6 +153,10 @@ button {
 .more-btn:hover {
   background: #d4c5fb;
 }
+/* display: block 이 hidden 속성을 덮어쓰지 않도록 */
+.more-btn[hidden] {
+  display: none;
+}
 
 .sort-wrap {
   position: relative;
@@ -240,10 +244,6 @@ button {
 .score::before {
   content: "★ ";
   color: #a78bfa;
-}
-/* 웹툰 카드: 평점 대신 장르라서 별 표시 없음 */
-.score.no-star::before {
-  content: none;
 }
 
 /* 검색 결과가 없을 때 */
