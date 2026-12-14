@@ -118,7 +118,6 @@ function groupWebtoons(items) {
   items.forEach((item) => {
     const title = (item.prdctNm || item.title || "").replace(/\s*\d+\s*$/, ""); // "미생 1" → "미생"
     if (!title) return;
-    if (/19|성인/.test(item.ageGradCdNm || "")) return; // 성인 작품 제외
     if (BRAND_WEBTOON.test(item.outline || "")) return; // 광고(브랜드) 웹툰 제외
 
     const writer = firstName(item.sntncWritrNm) || firstName(item.pictrWritrNm);
@@ -165,24 +164,45 @@ const BROWSE = {
   webtoon: { label: "웹툰", filter: "webtoon" },
 };
 const browseType = BROWSE[param.get("type")] ? param.get("type") : "";
-// 웹툰은 목록 API 가 없어서 대표작 제목으로 검색해 보여줌
-const WEBTOON_SEEDS = ["미생", "이태원 클라쓰", "유미의 세포들", "스위트홈", "지금 우리 학교는", "나 혼자만 레벨업"];
+// 만화규장각에는 인기순위·연재일이 없어서, 플랫폼 목록의 아무 위치에서나 100건씩 가져와 섞어 보여줌
+// (숫자는 플랫폼별 대략의 전체 건수)
+const WEBTOON_PLATFORMS = { 네이버웹툰: 4000, 카카오웹툰: 2000 };
+
+// 순서 섞기
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
 
 async function loadBrowse() {
   if (browseType === "movie") return ((await tmdb.discoverKoreanMovie()) || []).map(fromMovie);
   if (browseType === "webtoon") {
+    // 상세 페이지에서 뒤로 돌아온 경우에는 새로 뽑지 않고 보던 목록을 그대로 보여줌
+    const cameBack = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+    const saved = cameBack && sessionStorage.getItem("webtoonBrowse");
+    if (saved) return JSON.parse(saved);
+
     const lists = await Promise.all(
-      WEBTOON_SEEDS.map((q) => (kmas.searchByTitle ? kmas.searchByTitle(q) : []).catch(() => [])),
+      Object.entries(WEBTOON_PLATFORMS).map(([platform, total]) =>
+        kmas.listByPlatform
+          ? kmas.listByPlatform(platform, Math.floor(Math.random() * (total - 100)))
+          : [],
+      ),
     );
-    return groupWebtoons(lists.flat()).filter((w) =>
-      WEBTOON_SEEDS.some((q) => compact(w.title).includes(compact(q))),
-    );
+    const works = shuffle(groupWebtoons(lists.flat())).map((w, i) => ({ ...w, rank: i }));
+    if (works.length) sessionStorage.setItem("webtoonBrowse", JSON.stringify(works));
+    return works;
   }
   const tvs = (await tmdb.discoverTv(BROWSE[browseType].genres)) || [];
   return tvs.map(fromTv);
 }
 
 async function loadResults() {
+  // 웹툰 둘러보기는 TMDB 장르 목록이 필요 없어서 기다리지 않음
+  if (!query && browseType === "webtoon") return loadBrowse();
   await loadGenres();
   if (!query && browseType) return loadBrowse();
   // 검색어가 없으면 예전처럼 인기 영화
@@ -253,12 +273,17 @@ const TYPE_LABEL = { movie: "영화", tv: "드라마·TV", webtoon: "웹툰" };
 
 function cardHtml(r) {
   const year = r.date ? r.date.slice(0, 4) : "";
-  const meta = [year, r.genre].filter(Boolean).join(" · ") || "-";
+  // 웹툰은 연도 대신 연재 플랫폼(네이버웹툰·카카오웹툰 등)을 보여줌
+  const first = r.type === "webtoon" ? r.platform : year;
+  const meta = [first, r.genre].filter(Boolean).join(" · ") || "-";
   const poster = r.poster
     ? `<img src="${esc(r.poster)}" alt="${esc(r.title)} 포스터" onerror="this.remove()">`
     : "";
-  // 웹툰은 평점 데이터가 없음
-  const score = r.score ? Number(r.score).toFixed(1) : "-";
+  // 웹툰은 평점 데이터가 없어서 별점 줄을 아예 그리지 않음
+  const score =
+    r.type === "webtoon"
+      ? ""
+      : `<p class="score">${r.score ? Number(r.score).toFixed(1) : "-"}</p>`;
 
   return `
     <li class="result-card">
@@ -270,7 +295,7 @@ function cardHtml(r) {
         <div class="card-text">
           <h3>${esc(r.title)}</h3>
           <p class="meta">${esc(meta)}</p>
-          <p class="score">${score}</p>
+          ${score}
         </div>
       </a>
     </li>`;
@@ -321,11 +346,14 @@ if (isBrowse) {
   // 제목 "인기 영화", 필터 칩 숨김(CSS), 정렬 첫 항목은 "인기순"
   currentFilter = BROWSE[browseType].filter;
   document.querySelector(".search-result").classList.add("browse");
-  document.getElementById("result-title").textContent =
-    `인기 ${BROWSE[browseType].label}`;
-  SORTS[0].label = "인기순";
+  // 웹툰은 인기순위 데이터가 없어서 "둘러보기" · "기본순"
+  const isWebtoon = browseType === "webtoon";
+  document.getElementById("result-title").textContent = isWebtoon
+    ? "웹툰 둘러보기"
+    : `인기 ${BROWSE[browseType].label}`;
+  SORTS[0].label = isWebtoon ? "기본순" : "인기순";
   document.querySelector('#sort-menu li[data-sort="relevance"]').textContent =
-    "인기순";
+    SORTS[0].label;
 } else {
   document.getElementById("keyword").textContent = query || "인기영화";
 }
@@ -371,10 +399,3 @@ sortMenu.addEventListener("click", (e) => {
   renderResult();
 });
 document.addEventListener("click", () => (sortMenu.hidden = true));
-
-document.addEventListener("keydown", (e) => {
-  if (e.key === "F5") {
-    e.preventDefault(); // 브라우저가 해당 이벤트에 대해 기본적으로 수행하는 동작을 취소(막는) 메서드
-    location.href = "search.html";
-  }
-});

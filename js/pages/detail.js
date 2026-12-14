@@ -31,6 +31,14 @@ const params = new URLSearchParams(location.search);
 const type = params.get("type") || "movie";
 const id = params.get("id");
 
+// '검색 결과로' → 보던 목록으로 뒤로 가기 (이 사이트에서 넘어온 게 아니면 원래 링크인 search.html 로)
+document.querySelector(".back-link")?.addEventListener("click", (e) => {
+  if (history.length > 1 && document.referrer.startsWith(location.origin)) {
+    e.preventDefault();
+    history.back();
+  }
+});
+
 /* ---------------------------------------------------------
    공통 도우미
 --------------------------------------------------------- */
